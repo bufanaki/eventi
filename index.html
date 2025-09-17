@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eventi Italia Database</title>
+  <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    function App() {
+      const [companies, setCompanies] = React.useState([]);
+      const [filters, setFilters] = React.useState({ citta: '', tipo: '', settore: '', searchTerm: '' });
+      const [sortBy, setSortBy] = React.useState('fatturato_stimato');
+      const [sortOrder, setSortOrder] = React.useState('desc');
+
+      React.useEffect(() => {
+        fetch("./data.json")
+          .then(res => res.json())
+          .then(data => setCompanies(data.companies));
+      }, []);
+
+      const filtered = companies
+        .filter(c =>
+          (!filters.citta || c.citta === filters.citta) &&
+          (!filters.tipo || c.tipo === filters.tipo) &&
+          (!filters.settore || (c.settore || '').toLowerCase().includes(filters.settore.toLowerCase())) &&
+          (!filters.searchTerm ||
+            c.nome.toLowerCase().includes(filters.searchTerm.toLowerCase()) ||
+            (c.settore || '').toLowerCase().includes(filters.searchTerm.toLowerCase()) ||
+            (c.specializzazioni || []).some(s => s.toLowerCase().includes(filters.searchTerm.toLowerCase()))
+          )
+        )
+        .sort((a, b) => {
+          let valA = a[sortBy];
+          let valB = b[sortBy];
+          if (typeof valA === 'string') {
+            valA = valA.toLowerCase();
+            valB = valB.toLowerCase();
+          }
+          if (sortOrder === 'asc') return valA > valB ? 1 : -1;
+          return valA < valB ? 1 : -1;
+        });
+
+      const exportCSV = () => {
+        const headers = ["Nome","Tipo","Città","Regione","Indirizzo","Settore","Fatturato","Eventi/Anno","Rating","Recensioni","Contatto","Telefono","Email","Website"];
+        const rows = filtered.map(c =>
+          [
+            c.nome, c.tipo, c.citta, c.regione, c.indirizzo, c.settore,
+            c.fatturato_stimato, c.eventi_anno, c.rating, c.recensioni_totali,
+            c.contatto, c.telefono, c.email, c.website
+          ].map(v => `"${(v ?? '').toString().replace(/"/g,'""')}"`).join(",")
+        );
+        const csv = [headers.join(","), ...rows].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "eventi_italia.csv";
+        link.click();
+      };
+
+      const unique = (arr, key) => [...new Set(arr.map(x => x[key]).filter(Boolean))].sort();
+
+      return (
+        <div className="p-6 max-w-7xl mx-auto">
+          <h1 className="text-3xl font-bold mb-4">📊 Eventi Italia Database</h1>
+
+          <div className="bg-white rounded-lg shadow p-4 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
+              <input className="border px-2 py-2 rounded"
+                placeholder="Cerca nome, settore o specializzazione..."
+                value={filters.searchTerm}
+                onChange={e => setFilters({...filters, searchTerm:e.target.value})}
+              />
+              <select className="border px-2 py-2 rounded"
+                value={filters.citta} onChange={e => setFilters({...filters, citta:e.target.value})}>
+                <option value="">Tutte le città</option>
+                {unique(companies, 'citta').map(v => <option key={v} value={v}>{v}</option>)}
+              </select>
+              <select className="border px-2 py-2 rounded"
+                value={filters.tipo} onChange={e => setFilters({...filters, tipo:e.target.value})}>
+                <option value="">Tutti i tipi</option>
+                {unique(companies, 'tipo').map(v => <option key={v} value={v}>{v}</option>)}
+              </select>
+              <input className="border px-2 py-2 rounded"
+                placeholder="Settore (es. Sport, Medico, Food)"
+                value={filters.settore}
+                onChange={e => setFilters({...filters, settore:e.target.value})}
+              />
+              <select className="border px-2 py-2 rounded"
+                value={sortBy} onChange={e=>setSortBy(e.target.value)}>
+                <option value="fatturato_stimato">Fatturato</option>
+                <option value="eventi_anno">Eventi/Anno</option>
+                <option value="rating">Rating</option>
+                <option value="anni_attivita">Anni Attività</option>
+                <option value="nome">Nome</option>
+              </select>
+              <div className="flex gap-2">
+                <button onClick={()=>setSortOrder(sortOrder==='asc'?'desc':'asc')}
+                  className="border px-3 py-2 rounded w-full">Ordine: {sortOrder}</button>
+                <button onClick={()=>setFilters({ citta:'', tipo:'', settore:'', searchTerm:'' })}
+                  className="border px-3 py-2 rounded w-full">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center mb-3">
+            <div className="text-sm text-gray-600">
+              Mostro <span className="font-semibold">{filtered.length}</span> aziende su {companies.length}
+            </div>
+            <button onClick={exportCSV} className="bg-green-600 text-white px-4 py-2 rounded">📥 Esporta CSV</button>
+          </div>
+
+          <div className="space-y-4">
+            {filtered.map((c,i)=>(
+              <div key={i} className="bg-white rounded-lg shadow p-5 border">
+                <div className="flex flex-wrap justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-semibold">
+                      {c.nome} <span className="text-sm text-gray-500">({c.tipo})</span>
+                    </h2>
+                    <p>📍 {c.citta}, {c.regione}</p>
+                    <p>📫 {c.indirizzo}</p>
+                    <p>🔹 Settore: {c.settore}</p>
+                    <div className="flex gap-4 mt-1 text-sm">
+                      <span>💰 {Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(c.fatturato_stimato||0)}</span>
+                      <span>📅 {c.eventi_anno} eventi/anno</span>
+                      <span>⭐ {c.rating} ({c.recensioni_totali} recensioni)</span>
+                      <span>🏷️ {c.anni_attivita} anni</span>
+                    </div>
+                  </div>
+                  <div className="min-w-[260px]">
+                    <p>👤 {c.contatto || '-'}</p>
+                    <p>📞 {c.telefono || '-'}</p>
+                    <p>✉️ {c.email ? <a className="text-blue-600 underline" href={'mailto:'+c.email}>{c.email}</a> : '-'}</p>
+                    <p>🌐 {c.website ? <a className="text-blue-600 underline" target="_blank" rel="noreferrer" href={c.website}>Sito Web</a> : '-'}</p>
+                    <div className="mt-2 flex gap-2">
+                      {c.email && <a href={'mailto:'+c.email} className="border px-3 py-1 rounded">Contatta</a>}
+                      {c.telefono && <a href={'tel:'+c.telefono} className="border px-3 py-1 rounded">Chiama</a>}
+                    </div>
+                  </div>
+                </div>
+                {Array.isArray(c.specializzazioni) && c.specializzazioni.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {c.specializzazioni.map((s,idx)=>(
+                      <span key={idx} className="bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded">{s}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <footer className="text-center text-gray-500 text-sm mt-10">
+            Database Eventi Italia – aggiornato al 15/01/2024
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
